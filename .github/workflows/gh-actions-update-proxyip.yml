@@ -52,6 +52,8 @@ jobs:
           curl -sL -o /tmp/cfst.tar.gz "https://github.com/XIU2/CloudflareSpeedTest/releases/latest/download/cfst_linux_amd64.tar.gz"
           tar -xzf /tmp/cfst.tar.gz -C /tmp
           sudo install -m 0755 /tmp/cfst_linux_amd64/cfst /usr/local/bin/cfst
+          # 更新脚本只认工作目录下的 ./cfst，复制一份过去，否则脚本会报“未找到可执行的 ./cfst”而退出。
+          cp /usr/local/bin/cfst ./cfst
           command -v cfst
 
       - name: 生成配置 config.conf
