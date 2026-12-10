@@ -1,0 +1,89 @@
+# 定时更新 Cloudflare Worker 的 proxyip（反代 IP）
+# 仓库：xiluobo/cfst-proxyip-updater
+# 触发：每 6 小时自动跑一次，也可手动触发。
+#
+# IP 来源说明（重要）：
+#   这里用的两个来源都是国内测过的优质列表，不是现测的：
+#   - IPDB 最优反代 API（30-60 分钟更新）：https://ipdb.api.030101.xyz/?type=bestproxy
+#     用裸 IP，不加 &country=true，避免脚本解析不了 IP#国家 后缀。
+#   - LancelotRar 扫描 Top100（3 小时更新）：见下方 PROXY_SOURCE2
+#   GitHub Actions 运行器在美国/欧洲，脚本里的 CFST 测速是从运行器视角测的，
+#   不能代表国内速度；所以优先以这些国内测过的列表为准，不要只信运行器测出来的排名。
+#   注意：脚本本身仍会跑一次 CFST，仓库配置里没有“跳过 CFST”的开关，
+#   首次跑建议先手动触发 + dry_run 验证结果。
+#
+# 使用前，先在仓库 Settings → Secrets and variables → Actions 里填好：
+#   CLOUDFLARE_API_TOKEN    Cloudflare API 令牌（需有更新目标 Worker 的权限）
+#   CLOUDFLARE_ACCOUNT_ID   Cloudflare 账户 ID
+# 令牌只存在 Secrets 里，绝不要写进仓库文件或这个 YAML。
+
+name: 定时更新 proxyip
+
+on:
+  schedule:
+    # 每 6 小时一次（UTC 00:00 / 06:00 / 12:00 / 18:00，即北京时间 08:00 / 14:00 / 20:00 / 02:00）
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只测速、不调用 Cloudflare API（首次验证用）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: update-proxyip
+  cancel-in-progress: false
+
+jobs:
+  update-proxyip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 安装依赖（curl、jq、cfst）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl jq
+          curl -sL -o /tmp/cfst.tar.gz "https://github.com/XIU2/CloudflareSpeedTest/releases/latest/download/cfst_linux_amd64.tar.gz"
+          tar -xzf /tmp/cfst.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/cfst_linux_amd64/cfst /usr/local/bin/cfst
+          command -v cfst
+
+      - name: 生成配置 config.conf
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cp config.example.conf config.conf
+          sed -i "s|^ACCOUNT_ID=.*|ACCOUNT_ID=\"$CF_ACCOUNT_ID\"|" config.conf
+          sed -i "s|^API_TOKEN=.*|API_TOKEN=\"$CF_API_TOKEN\"|" config.conf
+          # 目标 Worker：cf-worker-quota（模板里的 "square" 是占位名）
+          sed -i 's|^WORKER_NAME=.*|WORKER_NAME="cf-worker-quota"|' config.conf
+          # 反代 IP 来源 1：IPDB 最优反代 API（国内测过，30-60 分钟更新）
+          # 用裸 IP（不加 &country=true），避免脚本解析不了 IP#国家 后缀导致更新失败。
+          sed -i 's|^PROXY_SOURCE1=.*|PROXY_SOURCE1="https://ipdb.api.030101.xyz/?type=bestproxy"|' config.conf
+          # 反代 IP 来源 2：LancelotRar 扫描 Top100（仓库自带，保持不变）
+          # 只更新 proxyip；proxyip_backup 等 Worker 代码支持备用后再加到 ENV_VAR_NAMES。
+          grep -E '^(WORKER_NAME|ENV_VAR_NAMES|PROXY_SOURCE1|PROXY_SOURCE2)=' config.conf
+
+      - name: 运行更新脚本
+        run: |
+          chmod +x update_proxyip.sh
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ./update_proxyip.sh --dry-run
+          else
+            ./update_proxyip.sh
+          fi
+
+      - name: 上传更新日志（便于排查）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-log
+          path: update.log
+          retention-days: 7
