@@ -72,10 +72,10 @@ mkdir -p "$(dirname -- "$LOG_FILE")"
 if [[ ! -x "$CFST_BIN" ]]; then
   log "下载 CloudflareSpeedTest"
   tmp_tar="$(mktemp)"
-  curl -fsSL -o "$tmp_tar" "https://github.com/XIU2/CloudflareSpeedTest/releases/latest/download/CloudflareST_linux_amd64.tar.gz"
+  curl -fsSL -o "$tmp_tar" "https://github.com/XIU2/CloudflareSpeedTest/releases/latest/download/cfst_linux_amd64.tar.gz"
   tar -xzf "$tmp_tar" -C "$BASE_DIR"
   rm -f "$tmp_tar"
-  [[ -x "$BASE_DIR/CloudflareST" ]] && CFST_BIN="$BASE_DIR/CloudflareST"
+  [[ -x "$BASE_DIR/cfst" ]] && CFST_BIN="$BASE_DIR/cfst"
 fi
 [[ -x "$CFST_BIN" ]] || { echo "cfst 不可执行: $CFST_BIN" >&2; exit 1; }
 
