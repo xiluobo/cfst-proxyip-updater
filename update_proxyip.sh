@@ -75,7 +75,7 @@ if [[ ! -x "$CFST_BIN" ]]; then
   curl -fsSL -o "$tmp_tar" "https://github.com/XIU2/CloudflareSpeedTest/releases/latest/download/cfst_linux_amd64.tar.gz"
   tar -xzf "$tmp_tar" -C "$BASE_DIR"
   chmod +x "$BASE_DIR/cfst" 2>/dev/null || true; rm -f "$tmp_tar"
-  [[ -f "$BASE_DIR/CloudflareST" ]] && mv -f "$BASE_DIR/CloudflareST" "$BASE_DIR/cfst"; chmod +x "$BASE_DIR/cfst" 2>/dev/null || true; CFST_BIN="$BASE_DIR/cfst"
+  CFST_BIN="$(find "$BASE_DIR" -maxdepth 3 -type f \( -name cfst -o -name CloudflareST \) | head -n 1)"; ls -la "$BASE_DIR"; chmod +x "$CFST_BIN" 2>/dev/null || true
 fi
 [[ -x "$CFST_BIN" ]] || { echo "cfst 不可执行: $CFST_BIN" >&2; exit 1; }
 
